@@ -84,3 +84,45 @@ $text = Read-Host "Путь к файлу с текстом"
 ```
 
 Используются искусственные данные. Для проверки LoRA нужны обучающее окружение и уже загруженные базовые веса.
+
+## Продолжение обучения и проверка ударений
+
+Используйте тот же экспорт, рабочий каталог и исходное разбиение. Обновите зависимости в окружении распознавания. Для повторной проверки расшифровок потребуется [GigaAM v3](https://huggingface.co/istupakov/gigaam-v3-onnx), для восстановления «ё» и разметки однозначных слов нужны [словари ruaccent](https://huggingface.co/ruaccent/accentuator/tree/main/dictionary). Скрипт проверки ударений использует [русскую модель wav2vec2](https://huggingface.co/bond005/wav2vec2-base-ru). Кэшируйте публичные файлы до работы с личными данными.
+
+```powershell
+& $tools -m pip install -r requirements-tools.txt
+& $hf download istupakov/gigaam-v3-onnx v3_ctc.int8.onnx v3_vocab.txt v3_ctc.yaml config.json
+& $hf download ruaccent/accentuator dictionary/accents.json.gz dictionary/omographs.json.gz dictionary/yo_homographs.json.gz dictionary/yo_words.json.gz
+& $hf download bond005/wav2vec2-base-ru pytorch_model.bin config.json vocab.json preprocessor_config.json
+& $tools recipe/verify.py $export
+& $tools recipe/refine.py
+Get-Content local_sft/refined_stats.json
+```
+
+Этап `verify` повторно распознаёт уже выбранные фрагменты, измеряет высоту тона и записывает временные метки символов. Файл `local_sft/private/giga.json` содержит речь в текстовом виде и остаётся конфиденциальным. Этап `refine` вносит короткие замены при совпадении двух независимых подсказок к основному тексту. Он сохраняет повторы, отмечает длинные паузы, отсеивает противоречивые записи и оставляет контрольные сообщения в исходных группах. Расшифровка может по-прежнему содержать ошибки, особенно пропущенные частицы и имена. Перед обучением можно проверить `refined_train.json` и `refined_val.json` локально. При ручных исправлениях держите `text` и `marked` одинаковыми, кроме знаков ударения.
+
+Каждая эпоха включает все отобранные обычные тексты. К ним подмешивается по одной дополнительной копии части вопросов и выразительных фраз с ударениями. Для слов с неоднозначным ударением словарь пропускает разметку. У контрольных фрагментов дополнительных копий нет. Ранг должен совпадать с исходным адаптером. Оптимизатор и расписание скорости обучения запускаются заново.
+
+```powershell
+$previous = (Get-Content local_sft/run01/best.json -Raw | ConvertFrom-Json).epoch
+& $train recipe/train.py --export $export --run run02 --refined --init-adapter "local_sft/run01/epoch-$previous.safetensors" --epochs 3 --rank 16 --batch 4 --accumulate 2 --frames 128 --lr 0.00004 --seed 237
+Get-Content local_sft/run02/history.json
+$next = (Get-Content local_sft/run02/best.json -Raw | ConvertFrom-Json).epoch
+& $train recipe/export_model.py --adapter "local_sft/run02/epoch-$next.safetensors" --out local_sft/model_next
+```
+
+По умолчанию лучшая эпоха определяется на обычном тексте. Для озвучки с разметкой отдельно сравните несколько эпох и первую версию. Скорость, выразительность и ошибки в словах могут меняться в разных направлениях.
+
+### Проверка произношения
+
+Сделайте размеченный вариант исходного текста, сохраняя порядок строк. После ударной гласной ставится комбинируемый знак U+0301, например «звони́т». Буква «ё» считается ударной. В режиме выборочной разметки можно выделить только несколько трудных слов. Для оценки обоих вариантов возьмите один и тот же файл с эталонными ударениями.
+
+```powershell
+$marked = Read-Host "Путь к размеченному тексту"
+& $train recipe/render.py --model local_sft/model_next --text $text --out local_sft/plain --seed 7501 --batch 4 --temperature 0.77
+& $train recipe/render.py --model local_sft/model_next --text $marked --out local_sft/marked --seed 7501 --batch 4 --temperature 0.77
+& $train recipe/align.py --text $marked --out local_sft/stress.json local_sft/plain local_sft/marked
+& $tools recipe/evaluate.py --export $export --holdout local_sft/holdout.json --text $text --out local_sft/compare.json local_sft/plain local_sft/marked
+```
+
+Для `align.py` используйте нейтральные имена папок, они сохраняются в отчёте. В него попадают многосложные слова с одним отмеченным ударным слогом. Скрипт оценивает положение гласных, их длительность, энергию и высоту тона. Метки `hit` и `miss` показывают, совпадает ли наиболее выделенная гласная с ожидаемой. Метка `unclear` указывает на неустойчивое измерение. Ошибки выравнивания, вопросительная интонация и удлинение конца фразы могут исказить результат. Прослушайте подозрительные места и сравнивайте с записью того же текста самим диктором, когда такая запись есть.

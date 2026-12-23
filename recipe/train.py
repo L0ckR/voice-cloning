@@ -21,6 +21,7 @@ from common import (
     read,
     write,
 )
+from safetensors import safe_open
 from safetensors.torch import load_file, save_file
 from torch import nn
 
@@ -77,6 +78,64 @@ def store_adapter(path, patches, spk, epoch):
         },
     )
     tmp.replace(path)
+
+
+@torch.no_grad()
+def restore_adapter(path, patches, speaker_template):
+    """Warm start the existing parameters. AdamW and its schedule start fresh."""
+    params = {
+        f"{name}.{side}": getattr(layer, side)
+        for name, layer in patches.items()
+        for side in ("left", "right")
+    }
+    with safe_open(str(path), framework="pt", device="cpu") as handle:
+        meta = handle.metadata() or {}
+        if (
+            meta.get("base") != BASE
+            or meta.get("scale") != "1"
+            or meta.get("layout") != "non_streaming"
+            or not meta.get("epoch", "").isdecimal()
+        ):
+            raise ValueError("Incompatible adapter metadata")
+        if set(handle.keys()) != set(params) | {"speaker"}:
+            raise ValueError("Missing or unexpected adapter tensors")
+        # Check the whole checkpoint before changing any trainable parameter.
+        for key, target in {**params, "speaker": speaker_template}.items():
+            value = handle.get_tensor(key)
+            if (
+                value.shape != target.shape
+                or not value.is_floating_point()
+                or not torch.isfinite(value).all()
+            ):
+                raise ValueError(f"Invalid tensor {key}. Check model and --rank.")
+        speaker = handle.get_tensor("speaker").to(speaker_template)
+        if not torch.isfinite(speaker).all() or not speaker.any():
+            raise ValueError("Invalid speaker embedding")
+        for key, parameter in params.items():
+            parameter.copy_(handle.get_tensor(key))
+    print("Initialized LoRA and speaker from epoch", meta["epoch"])
+    return speaker
+
+
+def repeat_emphasis(training, records, encode_marked=None):
+    """Keep ordinary input and optionally add a stress-marked second reading."""
+    extra = []
+    accented = []
+    for example, record in zip(training, records, strict=True):
+        marked = record.get("emphasis", False)
+        if not isinstance(marked, bool):
+            raise TypeError("Expected a boolean emphasis flag")
+        if marked:
+            text = record.get("marked", record.get("text"))
+            if text == record.get("text"):
+                extra.append(example)
+            elif text.replace("\u0301", "") == record["text"] and encode_marked:
+                accented.append(dict(record, text=text))
+            else:
+                raise ValueError("Invalid marked input")
+    if accented:
+        extra.extend(encode_marked(accented))
+    return training + extra
 
 
 @torch.no_grad()
@@ -243,8 +302,9 @@ def main(args):
     torch.backends.cuda.matmul.allow_tf32 = True
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA required")
-    train = read(CACHE / "train.json")
-    val = read(CACHE / "val.json")
+    prefix = "refined_" if args.refined else ""
+    train = read(CACHE / f"{prefix}train.json")
+    val = read(CACHE / f"{prefix}val.json")
     holdout = set(read(WORK / "holdout.json"))
     train_ids = {x["id"] for x in train}
     val_ids = {x["id"] for x in val}
@@ -263,8 +323,13 @@ def main(args):
     tts = base_model()
     tts.model.requires_grad_(False)
     t = tts.model.talker
-    voice = audio(rows[ref - 1][1])
-    spk = tts.model.extract_speaker_embedding(voice, sr=24000).detach().clone()
+    if args.init_adapter:
+        with safe_open(str(args.init_adapter), framework="pt", device="cpu") as src:
+            spk = src.get_tensor("speaker").to(t.get_input_embeddings().weight)
+    else:
+        voice = audio(rows[ref - 1][1])
+        spk = tts.model.extract_speaker_embedding(voice, sr=24000).detach().clone()
+        del voice
     print(
         "Training",
         len(train),
@@ -273,11 +338,24 @@ def main(args):
         "speaker norm",
         round(spk.float().norm().item(), 3),
     )
+    # Qwen infers talker.dtype from the first parameter. Check the BF16
+    # generation path before inserting the FP32 LoRA master weights.
     check_prefix(tts, spk, args.language)
+    patches = attach(t, args.rank)
+    if args.init_adapter:
+        spk = restore_adapter(
+            args.init_adapter, patches, t.get_input_embeddings().weight[0]
+        )
     training = examples(tts, spk, args.language, train, codes)
     validation = examples(tts, spk, args.language, val, codes)
-    del codes, voice, train, val
-    patches = attach(t, args.rank)
+    if args.refined:
+        training = repeat_emphasis(
+            training,
+            train,
+            lambda rows, codes=codes: examples(tts, spk, args.language, rows, codes),
+        )
+        print("Extra training examples per epoch", len(training) - len(train))
+    del codes, train, val
     if args.checkpointing:
         t.model.gradient_checkpointing_enable(
             gradient_checkpointing_kwargs={"use_reentrant": False}
@@ -367,6 +445,16 @@ def main(args):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--export", type=Path, required=True)
+    p.add_argument(
+        "--init-adapter",
+        type=Path,
+        help="Warm start from a saved LoRA and speaker with a fresh optimizer",
+    )
+    p.add_argument(
+        "--refined",
+        action="store_true",
+        help="Use refined train/val splits and repeat marked training clips once",
+    )
     p.add_argument("--epochs", type=int, default=3)
     p.add_argument("--batch", type=int, default=4)
     p.add_argument("--frames", type=int, default=96)
