@@ -1,0 +1,8 @@
+av==16.1.0
+faster-whisper==1.2.1
+ctranslate2>=4.6,<5
+praat-parselmouth>=0.4.6,<0.5
+kaldi-native-fbank>=1.20,<2
+onnxruntime>=1.20,<2
+huggingface_hub>=1.0,<3
+numpy>=2,<3

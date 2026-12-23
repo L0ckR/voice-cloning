@@ -221,3 +221,47 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local-only data. Keep exports and weights outside Git even in nested folders.
+local_sft/
+.tools/
+private/
+data/
+artifacts/
+exports/
+*Export*/
+voice_messages/
+checkpoints/
+[Ww]and[Bb]/
+*.wav
+*.oga
+*.opus
+*.ogg
+*.flac
+*.m4a
+*.aac
+*.mp3
+*.mp4
+*.safetensors
+*.bin
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.npy
+*.npz
+*.pkl
+*.tar*
+*.zip
+*.csv
+*.tsv
+*.json*
+*.parquet
+*.arrow
+*.html
+*.txt
+!requirements*.txt
+*.log
+.env*
+*.key
+*token*
