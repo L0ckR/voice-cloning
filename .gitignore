@@ -265,3 +265,10 @@ checkpoints/
 .env*
 *.key
 *token*
+*.TextGrid
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.onnx.data
+*.onnx_data

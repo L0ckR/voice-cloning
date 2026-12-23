@@ -1,0 +1,14 @@
+build/
+.cache/
+*.apk*
+*.keystore
+*.jks
+*.jar
+*.so
+*.aar
+*.onnx*
+*.dex
+*.data
+*.wav
+model*/
+local.properties

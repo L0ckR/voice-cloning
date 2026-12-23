@@ -1,0 +1,58 @@
+* {box-sizing:border-box}
+:root {font:16px/1.45 system-ui,sans-serif;color:#142635;background:#f4f6f7;--green:#00675b;--line:#d5dfe2}
+body {margin:0}
+main {max-width:780px;padding:32px 32px 50px;margin:auto}
+header,.brand,.local,.row,.upload,.controls,.select,#player,button {display:flex;align-items:center}
+header,.row,.controls,#player {justify-content:space-between}
+.brand {gap:10px;font-weight:750;font-size:26px;letter-spacing:-.8px}
+svg {width:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.brand svg {color:var(--green);width:39px;stroke-width:5}
+.local {font-size:13px;gap:6px;color:#226c5b;background:#def1e9;padding:7px 12px;border-radius:20px}
+.local svg {width:16px}
+.intro {margin:46px 0 26px}
+h1 {margin:0;letter-spacing:-1.7px;font-size:clamp(32px,5vw,42px);line-height:1.15}
+p {margin:9px 0;color:#526373}
+.setup {display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-bottom:20px}
+.caption {display:block;margin:0 0 7px;font-weight:550;font-size:14px;color:#3a525c}
+.select,select {background:white;color:inherit;padding:0 14px;border:1px solid var(--line);border-radius:13px;gap:10px;height:53px;width:100%;font:inherit}
+.select svg {color:var(--green);flex-shrink:0}
+.select:hover,select:hover {border-color:#90b3aa}
+.picker,.upload {position:relative}
+input[type=file] {position:absolute;inset:0;width:100%;height:100%;opacity:0}
+input,select,button,summary {cursor:pointer}
+.editor {background:white;border:1px solid var(--line);border-radius:20px;padding:19px 22px 15px;box-shadow:0 5px 16px #13263106}
+.row {font-weight:600;gap:6px}
+.upload,.link,#save {color:var(--green);font-weight:600;font-size:14px;gap:7px}
+textarea {display:block;width:100%;border:0;resize:vertical;font:400 18px/1.6 system-ui,sans-serif;min-height:145px;margin:12px 0;padding:4px 0 10px;color:inherit}
+textarea::placeholder {color:#73848d}
+textarea:focus {outline:none}
+.editor:focus-within,.picker:focus-within .select,.upload:focus-within {outline:2px solid #309682;outline-offset:3px}
+#count,.controls span,#status,details {font-size:14px;color:#536671;font-weight:400}
+button {border:none;background:none;font:inherit;gap:10px;justify-content:center;padding:0}
+.controls {margin-top:20px}
+.controls button {border-radius:15px;background:var(--green);font-weight:620;padding:16px 42px;color:white;font-size:17px}
+.controls button:hover {background:#005146}
+.controls #stop {background:#354a56}
+button:disabled {opacity:.55;cursor:default}
+#status {margin:14px 0;overflow-wrap:anywhere}
+#status.error {color:#a62532}
+progress {accent-color:var(--green);width:100%;height:10px;margin-top:18px}
+details {margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
+summary {font-weight:550}
+#player {margin:18px 0;padding:10px 18px 10px 10px;border-radius:18px;background:white;gap:14px}
+audio {flex:1;min-width:0}
+[hidden] {display:none!important}
+@media (max-width:580px){
+ main {padding:21px 17px 40px}
+ .intro {margin:29px 0 21px}
+ .intro p {font-size:15px}
+ .setup {grid-template-columns:1fr;gap:12px;margin-bottom:15px}
+ .select,select {height:47px}
+ .editor {padding:16px}
+ textarea {font-size:16px;max-height:34vh}
+ .controls button {padding:14px 24px}
+ .controls span {font-size:13px}
+ #player {align-items:stretch;flex-direction:column;text-align:center;padding:14px}
+ audio {width:100%}
+}
+.fallback {margin-top:16px;text-decoration:underline}
