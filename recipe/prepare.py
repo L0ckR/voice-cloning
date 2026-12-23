@@ -332,6 +332,11 @@ def main():
         "stages", nargs="+", choices=("list", "scan", "small", "turbo", "choose")
     )
     parser.add_argument(
+        "--locate",
+        type=int,
+        help="Show the relative audio path for one rank in list mode",
+    )
+    parser.add_argument(
         "--reference", type=int, help="Primary one-based rank, required for scan"
     )
     parser.add_argument(
@@ -352,12 +357,18 @@ def main():
     args = parser.parse_args()
     if args.stages == ["list"]:
         _, rows = voice.candidates(args.export)
+        if args.locate is not None:
+            if not 1 <= args.locate <= len(rows):
+                parser.error("Choose a rank from the list.")
+            path = rows[args.locate - 1][1]
+            print(path.relative_to(args.export.resolve().parent))
+            return
         print("rank\tseconds")
         for rank, (duration, _) in enumerate(rows, 1):
             print(f"{rank}\t{duration:g}")
         return
-    if "list" in args.stages:
-        parser.error("Use list separately.")
+    if "list" in args.stages or args.locate is not None:
+        parser.error("Use list and its --locate option separately from other stages.")
     if args.holdout_size is not None and args.holdout_size < 1:
         parser.error("--holdout-size must be positive.")
     # Some transcription dependencies load their native libraries during import.

@@ -1,9 +1,12 @@
 """Offline regression checks. Fixtures are synthetic and never use a real chat."""
 
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from recipe import prepare, voice
 
@@ -46,6 +49,24 @@ class PrivacyTests(unittest.TestCase):
         )
         _, rows = voice.candidates(self.path)
         self.assertEqual(rows, [(5, (self.folder / "sample.ogg").resolve())])
+
+    def test_locate_only_shows_one_relative_path_on_request(self):
+        clip = {
+            "from_id": "user1",
+            "media_type": "voice_message",
+            "duration_seconds": 9,
+        }
+        (self.folder / "other.ogg").write_bytes(b"second")
+        self.export([dict(clip, file=f) for f in ("sample.ogg", "other.ogg")])
+        for flags, result in [
+            ([], "rank\tseconds\n1\t9\n2\t9\n"),
+            (["--locate", "2"], "other.ogg\n"),
+        ]:
+            out = io.StringIO()
+            argv = ["prepare", str(self.path), "list", *flags]
+            with patch("sys.argv", argv), redirect_stdout(out):
+                prepare.main()
+            self.assertEqual(out.getvalue(), result)
 
     def test_changed_export(self):
         f = self.folder / "sample.ogg"

@@ -34,6 +34,9 @@ $hf = ".\.tools\Scripts\hf.exe"
 ```powershell
 $export = Read-Host "Полный путь к result.json"
 & $tools recipe/prepare.py $export list
+$candidate = Read-Host "Номер записи для прослушивания"
+& $tools recipe/prepare.py $export list --locate $candidate
+# Откройте показанный файл в папке экспорта и прослушайте его локально.
 $reference = Read-Host "Номер чистого образца одного говорящего"
 & $tools recipe/prepare.py $export scan --reference $reference
 & $tools recipe/prepare.py $export small turbo choose

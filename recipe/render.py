@@ -59,7 +59,7 @@ def render(args):
         for idx, wav in zip(group, wavs):
             y = np.asarray(wav).reshape(-1)
             if (
-                len(y) < 0.4 * sr
+                len(y) < 0.5 * sr
                 or not np.isfinite(y).all()
                 or np.max(np.abs(y)) < 0.001
             ):
